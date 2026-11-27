@@ -1,0 +1,634 @@
+/*-----------------------------------------------------------*
+ * Disciplina: Linguagem de Programacao I                    *
+ *             Prof. Verissimo                               *
+ *-----------------------------------------------------------*
+ * Objetivo do Programa: Sistema de Controle Financeiro      *
+ *                                                           *
+ *                                                           *
+ * Data - 27/11/2026                                         *
+ * Autor: Rafael Yuji Ikeda                                  *
+ *-----------------------------------------------------------*/
+
+
+import java.io.*;
+import java.util.Scanner;
+
+
+public class MinhasFinancas {
+    static Scanner sc = new Scanner(System.in);
+
+    static final int MAX_LANCAMENTOS = 300;
+    static final String ARQ_LANCAMENTOS = "lancamentos.txt";
+    static final String ARQ_ORCAMENTOS = "orcamentos.txt";
+    static final String ARQ_RESUMO = "resumo_anual.txt";
+
+    static final String[] MESES = {"Janeiro", "Fevereiro", "Marco", "Abril",
+        "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro",
+        "Novembro", "Dezembro"};
+    static final int[] DIAS_POR_MES = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    static final String[] CAT_RECEITA = {"Salario", "Renda extra", "Outras receitas"};
+    static final String[] CAT_DESPESA = {"Moradia", "Alimentacao", "Transporte",
+        "Saude", "Educacao", "Lazer", "Outras despesas"};
+
+    static int[] codigos = new int[MAX_LANCAMENTOS];
+    static String[] descricoes = new String[MAX_LANCAMENTOS];
+    static int[] tipos = new int[MAX_LANCAMENTOS];       // 1 receita, 2 despesa
+    static int[] categorias = new int[MAX_LANCAMENTOS];
+    static double[] valores = new double[MAX_LANCAMENTOS];
+    static int[] meses = new int[MAX_LANCAMENTOS];
+    static int[] dias = new int[MAX_LANCAMENTOS];
+    static boolean[] ativos = new boolean[MAX_LANCAMENTOS];
+    static int qtdLancamentos = 0;
+    static int proximoCodigo = 1;
+
+    static double[] orcamentos = new double[7];
+    static double[] receitasPorMes = new double[12];
+    static double[][] despesasCategoriaMes = new double[7][12];
+
+    public static void main(String[] args) {
+        carregarDados();
+        int opcao;
+        do {
+            exibirMenu();
+            opcao = lerInteiro("Escolha uma opcao: ", 0, 14);
+            switch (opcao) {
+                case 1: registrarReceita(); break;
+                case 2: registrarDespesa(); break;
+                case 3: alterarLancamento(); break;
+                case 4: cancelarLancamento(); break;
+                case 5: listarLancamentos(); break;
+                case 6: consultarLancamento(); break;
+                case 7: pesquisarPorCategoria(); break;
+                case 8: emitirExtratoMensal(); break;
+                case 9: definirOrcamento(); break;
+                case 10: resumoAnual(); break;
+                case 11: relatorioCategoriaMes(); break;
+                case 12: relatorioOrcamento(); break;
+                case 13: exibirIndicadores(); break;
+                case 14: exportarAnual(); break;
+                case 0:
+                    salvarDados();
+                    System.out.println("Dados salvos. Ate logo!");
+                    break;
+                default: System.out.println("Opcao invalida.");
+            }
+            if (opcao != 0) pausar();
+        } while (opcao != 0);
+    }
+
+    static void exibirMenu() {
+        System.out.println("\n========== MINHAS FINANCAS ==========");
+        System.out.println("LANÇAMENTOS");
+        System.out.println(" 1 - Registrar receita");
+        System.out.println(" 2 - Registrar despesa");
+        System.out.println(" 3 - Alterar lancamento");
+        System.out.println(" 4 - Cancelar lancamento");
+        System.out.println("CONSULTAS");
+        System.out.println(" 5 - Listar lancamentos");
+        System.out.println(" 6 - Consultar lancamento por codigo");
+        System.out.println(" 7 - Pesquisar despesas por categoria");
+        System.out.println(" 8 - Extrato mensal");
+        System.out.println("PLANEJAMENTO");
+        System.out.println(" 9 - Definir orcamento mensal por categoria");
+        System.out.println("RELATORIOS");
+        System.out.println("10 - Resumo financeiro anual");
+        System.out.println("11 - Despesas por categoria e mes");
+        System.out.println("12 - Orcamento previsto x realizado");
+        System.out.println("13 - Indicadores financeiros");
+        System.out.println("ARQUIVOS");
+        System.out.println("14 - Exportar relatorio anual");
+        System.out.println(" 0 - Salvar e sair");
+        System.out.println("=====================================");
+    }
+
+    // Metodos auxiliares de leitura e validacao
+    static int lerInteiro(String mensagem, int min, int max) {
+        while (true) {
+            System.out.print(mensagem);
+            try {
+                int n = Integer.parseInt(sc.nextLine().trim());
+                if (n >= min && n <= max) return n;
+            } catch (NumberFormatException e) {
+                System.out.println("Digite um numero inteiro valido.");
+            }
+            System.out.println("Valor invalido. Faixa permitida: " + min + " a " + max + ".");
+        }
+    }
+
+    static double lerDecimal(String mensagem, double min, double max) {
+        while (true) {
+            System.out.print(mensagem);
+            try {
+                double n = Double.parseDouble(sc.nextLine().trim().replace(",", "."));
+                if (n >= min && n <= max) return n;
+            } catch (NumberFormatException e) {
+                System.out.println("Digite um valor numerico valido.");
+            }
+            System.out.println("Valor invalido. Faixa permitida: " + min + " a " + max + ".");
+        }
+    }
+
+    static String lerTexto(String mensagem) {
+        while (true) {
+            System.out.print(mensagem);
+            String s = sc.nextLine().trim();
+            if (!s.isEmpty() && !s.contains(";")) return s;
+            System.out.println("Texto obrigatorio e nao pode conter ponto e virgula.");
+                    }
+    }
+
+    static boolean confirmar(String mensagem) {
+        while (true) {
+            System.out.print(mensagem + " Confirma (S/N)? ");
+            String s = sc.nextLine().trim();
+            if (s.equalsIgnoreCase("S")) return true;
+            if (s.equalsIgnoreCase("N")) return false;
+            System.out.println("Digite S ou N.");
+        }
+    }
+
+    static void pausar() {
+        System.out.print("\nPressione ENTER para continuar...");
+        sc.nextLine();
+    }
+
+    static int lerMes() {
+        return lerInteiro("Mes (1 a 12): ", 1, 12);
+    }
+
+    static int lerDia(int mes) {
+        return lerInteiro("Dia (1 a " + DIAS_POR_MES[mes - 1] + "): ",
+                1, DIAS_POR_MES[mes - 1]);
+    }
+
+    static String nomeCategoria(int tipo, int categoria) {
+        if (tipo == 1) return CAT_RECEITA[categoria - 1];
+        return CAT_DESPESA[categoria - 1];
+    }
+
+    static int buscarIndiceLancamento(int codigo) {
+        for (int i = 0; i < qtdLancamentos; i++)
+            if (codigos[i] == codigo) return i;
+        return -1;
+    }
+
+    static void atualizarTotalizadores(int indice, double valorComSinal) {
+        if (tipos[indice] == 1) receitasPorMes[meses[indice] - 1] += valorComSinal;
+        else despesasCategoriaMes[categorias[indice] - 1][meses[indice] - 1] += valorComSinal;
+    }
+
+    static double totalDespesasMes(int mes) {
+        double total = 0;
+        for (int c = 0; c < 7; c++) total += despesasCategoriaMes[c][mes - 1];
+        return total;
+    }
+
+    static double totalDespesasCategoria(int categoria) {
+        double total = 0;
+        for (int m = 0; m < 12; m++) total += despesasCategoriaMes[categoria - 1][m];
+        return total;
+    }
+
+    static double saldoMes(int mes) {
+        return receitasPorMes[mes - 1] - totalDespesasMes(mes);
+    }
+
+    static void verificarOrcamento(int categoria, int mes) {
+        double limite = orcamentos[categoria - 1];
+        double gasto = despesasCategoriaMes[categoria - 1][mes - 1];
+        if (limite > 0 && gasto > limite) {
+            System.out.printf("*** ALERTA: orcamento de %s em %s EXCEDIDO em R$ %.2f ***%n",
+                CAT_DESPESA[categoria - 1], MESES[mes - 1], gasto - limite);
+        }
+    }
+    // RF01 e RF02
+    static void registrarReceita() { registrarLancamento(1); }
+    static void registrarDespesa() { registrarLancamento(2); }
+
+    static void registrarLancamento(int tipo) {
+        System.out.println(tipo == 1 ? "\n--- REGISTRAR RECEITA ---" : "\n--- REGISTRAR DESPESA ---");
+        if (qtdLancamentos >= MAX_LANCAMENTOS) {
+            System.out.println("Limite de 300 lancamentos atingido.");
+            return;
+        }
+        String descricao = lerTexto("Descricao: ");
+        String[] nomes = tipo == 1 ? CAT_RECEITA : CAT_DESPESA;
+        for (int i = 0; i < nomes.length; i++) System.out.println((i + 1) + " - " + nomes[i]);
+        int categoria = lerInteiro("Categoria: ", 1, nomes.length);
+        double valor = lerDecimal("Valor (R$): ", 0.000001, 1000000.0);
+        int mes = lerMes();
+        int dia = lerDia(mes);
+
+        int i = qtdLancamentos;
+        codigos[i] = proximoCodigo++;
+        descricoes[i] = descricao;
+        tipos[i] = tipo;
+        categorias[i] = categoria;
+        valores[i] = valor;
+        meses[i] = mes;
+        dias[i] = dia;
+        ativos[i] = true;
+        qtdLancamentos++;
+        atualizarTotalizadores(i, valor);
+
+        if (salvarLancamentos()) {
+            System.out.println("Lancamento registrado! Codigo: " + codigos[i]);
+            if (tipo == 2) verificarOrcamento(categoria, mes);
+            if (saldoMes(mes) < 0) System.out.println("*** ALERTA: saldo do mes NEGATIVO. ***");
+        }
+    }
+
+    // RF03
+    static void alterarLancamento() {
+        System.out.println("\n--- ALTERAR LANCAMENTO ---");
+        int codigo = lerInteiro("Codigo: ", 1, Integer.MAX_VALUE);
+        int i = buscarIndiceLancamento(codigo);
+        if (i == -1 || !ativos[i]) {
+            System.out.println("Lancamento nao encontrado ou cancelado.");
+            return;
+        }
+        System.out.println("Descricao atual: " + descricoes[i]);
+        System.out.println("Valor atual: " + moeda(valores[i]));
+        if (!confirmar("Deseja alterar descricao e/ou valor?")) return;
+        String novaDescricao = lerTexto("Nova descricao: ");
+        double novoValor = lerDecimal("Novo valor (R$): ", 0.000001, 1000000.0);
+        atualizarTotalizadores(i, -valores[i]);
+        descricoes[i] = novaDescricao;
+        valores[i] = novoValor;
+        atualizarTotalizadores(i, valores[i]);
+        if (salvarLancamentos()) {
+            System.out.println("Lancamento alterado com sucesso.");
+            if (tipos[i] == 2) verificarOrcamento(categorias[i], meses[i]);
+            if (saldoMes(meses[i]) < 0) System.out.println("*** ALERTA: saldo do mes NEGATIVO. ***");
+        }
+    }
+
+    // RF04
+    static void cancelarLancamento() {
+        System.out.println("\n--- CANCELAR LANCAMENTO ---");
+        int codigo = lerInteiro("Codigo: ", 1, Integer.MAX_VALUE);
+        int i = buscarIndiceLancamento(codigo);
+        if (i == -1) { System.out.println("Lancamento nao encontrado."); return; }
+        if (!ativos[i]) { System.out.println("Este lancamento ja esta CANCELADO."); return; }
+        exibirFicha(i);
+        if (!confirmar("Deseja cancelar este lancamento?")) return;
+        ativos[i] = false;
+        atualizarTotalizadores(i, -valores[i]);
+        if (salvarLancamentos()) System.out.println("Lancamento cancelado com sucesso.");
+    }
+    // RF05
+    static void listarLancamentos() {
+        System.out.println("\n--- LISTA DE LANCAMENTOS ATIVOS ---");
+        double rec = 0, desp = 0;
+        System.out.printf("%-5s %-6s %-10s %-20s %-28s %12s%n",
+            "Cod.", "Data", "Tipo", "Categoria", "Descricao", "Valor");
+        for (int i = 0; i < qtdLancamentos; i++) if (ativos[i]) {
+            exibirLinha(i);
+            if (tipos[i] == 1) rec += valores[i]; else desp += valores[i];
+        }
+        System.out.printf("Receitas: %s | Despesas: %s | Saldo: %s%n",
+            moeda(rec), moeda(desp), moeda(rec - desp));
+    }
+
+    // RF06
+    static void consultarLancamento() {
+        int codigo = lerInteiro("Codigo do lancamento: ", 1, Integer.MAX_VALUE);
+        int i = buscarIndiceLancamento(codigo);
+        if (i == -1) System.out.println("Lancamento nao encontrado.");
+        else exibirFicha(i);
+    }
+
+    // RF07
+    static void pesquisarPorCategoria() {
+        System.out.println("\n--- PESQUISAR DESPESAS POR CATEGORIA ---");
+        for (int c = 0; c < 7; c++) System.out.println((c + 1) + " - " + CAT_DESPESA[c]);
+        int cat = lerInteiro("Categoria: ", 1, 7);
+        double total = 0;
+        int quantidade = 0;
+        for (int i = 0; i < qtdLancamentos; i++) {
+            if (ativos[i] && tipos[i] == 2 && categorias[i] == cat) {
+                exibirLinha(i);
+                total += valores[i];
+                quantidade++;
+            }
+        }
+        System.out.println("Total anual: " + moeda(total));
+        System.out.println("Media por despesa: " + moeda(quantidade == 0 ? 0 : total / quantidade));
+    }
+
+    // RF08
+    static void emitirExtratoMensal() {
+        System.out.println("\n--- EXTRATO MENSAL ---");
+        int mes = lerMes();
+        boolean encontrou = false;
+        for (int i = 0; i < qtdLancamentos; i++)
+            if (ativos[i] && meses[i] == mes) { exibirLinha(i); encontrou = true; }
+        if (!encontrou) System.out.println("Nenhum lancamento neste mes.");
+        double rec = receitasPorMes[mes - 1], desp = totalDespesasMes(mes);
+        double saldo = rec - desp;
+        System.out.println("Receitas: " + moeda(rec) + " | Despesas: " + moeda(desp)
+            + " | Saldo: " + moeda(saldo) + (saldo >= 0 ? " (POSITIVO)" : " (NEGATIVO)"));
+    }
+
+    // RF09
+    static void definirOrcamento() {
+        System.out.println("\n--- DEFINIR ORCAMENTO MENSAL ---");
+        for (int c = 0; c < 7; c++) System.out.println((c + 1) + " - " + CAT_DESPESA[c]);
+        int cat = lerInteiro("Categoria: ", 1, 7);
+        orcamentos[cat - 1] = lerDecimal("Limite mensal (R$; zero = sem limite): ", 0, 100000000);
+        if (salvarOrcamentos()) {
+            System.out.println("Orcamento atualizado.");
+            exibirOrcamentos();
+        }
+    }
+
+    // RF10
+    static void resumoAnual() {
+        System.out.println("\n--- RESUMO FINANCEIRO ANUAL ---");
+        double totalR = 0, totalD = 0;
+        System.out.printf("%-12s %14s %14s %14s%n", "Mes", "Receitas", "Despesas", "Saldo");
+        for (int m = 1; m <= 12; m++) {
+            double r = receitasPorMes[m - 1], d = totalDespesasMes(m);
+            System.out.printf("%-12s %14s %14s %14s%n", MESES[m - 1], moeda(r), moeda(d), moeda(r - d));
+            totalR += r; totalD += d;
+        }
+        System.out.printf("%-12s %14s %14s %14s%n", "TOTAL", moeda(totalR), moeda(totalD),
+            moeda(totalR - totalD));
+        System.out.println("Situacao do ano: " + (totalR - totalD >= 0 ? "POSITIVO" : "NEGATIVO"));
+    }
+
+    // RF11
+    static void relatorioCategoriaMes() {
+        System.out.println("\n--- DESPESAS POR CATEGORIA E MES ---");
+        int semestre = lerInteiro("Semestre (1 ou 2): ", 1, 2);
+        int inicio = semestre == 1 ? 0 : 6;
+        System.out.printf("%-20s", "Categoria");
+        for (int m = inicio; m < inicio + 6; m++) System.out.printf("%12s", MESES[m].substring(0, 3));
+        System.out.printf("%14s%n", "Total");
+        double[] totaisMes = new double[6];
+        double geral = 0;
+        for (int c = 0; c < 7; c++) {
+            double totalCat = 0;
+            System.out.printf("%-20s", CAT_DESPESA[c]);
+            for (int j = 0; j < 6; j++) {
+                double v = despesasCategoriaMes[c][inicio + j];
+                System.out.printf("%12s", moeda(v));
+                totaisMes[j] += v; totalCat += v;
+            }
+            System.out.printf("%14s%n", moeda(totalCat));
+            geral += totalCat;
+        }
+        System.out.printf("%-20s", "TOTAL");
+        for (int j = 0; j < 6; j++) System.out.printf("%12s", moeda(totaisMes[j]));
+        System.out.printf("%14s%n", moeda(geral));
+    }
+
+    // RF12
+    static void relatorioOrcamento() {
+        System.out.println("\n--- ORCAMENTO PREVISTO X REALIZADO ---");
+        int mes = lerMes();
+        int excedidas = 0;
+       System.out.printf("%-20s %12s %12s %12s %10s %12s%n",
+            "Categoria", "Orcamento", "Gasto", "Diferenca", "Uso", "Status");
+        for (int c = 0; c < 7; c++) {
+            double limite = orcamentos[c], gasto = despesasCategoriaMes[c][mes - 1];
+            String status, uso = "--", diferenca = "--", orc = limite == 0 ? "--" : moeda(limite);
+            if (limite == 0) status = "SEM LIMITE";
+            else {
+                double pct = gasto / limite * 100;
+                uso = String.format("%.1f%%", pct);
+                diferenca = moeda(limite - gasto);
+                status = gasto <= limite ? "DENTRO" : "EXCEDIDO";
+                if (gasto > limite) excedidas++;
+            }
+            System.out.printf("%-20s %12s %12s %12s %10s %12s%n",
+                CAT_DESPESA[c], orc, moeda(gasto), diferenca, uso, status);
+        }
+        System.out.println("Categorias com orcamento excedido: " + excedidas);
+    }
+
+    // RF13
+    static void exibirIndicadores() {
+        System.out.println("\n--- INDICADORES FINANCEIROS ---");
+        double totalR = 0, totalD = 0;
+        int mesMaior = -1, catMaior = -1, mesesComDespesa = 0;
+        double maiorMes = -1, maiorCat = -1;
+        for (int m = 1; m <= 12; m++) {
+            totalR += receitasPorMes[m - 1];
+            double d = totalDespesasMes(m);
+            totalD += d;
+            if (d > maiorMes) { maiorMes = d; mesMaior = m; }
+            if (d > 0) mesesComDespesa++;
+        }
+        for (int c = 1; c <= 7; c++) {
+            double d = totalDespesasCategoria(c);
+            if (d > maiorCat) { maiorCat = d; catMaior = c; }
+        }
+        if (totalR == 0 && totalD == 0) {
+            System.out.println("Ainda nao ha lancamentos para calcular indicadores.");
+            return;
+        }
+        System.out.println("Mes com maior despesa: " + MESES[mesMaior - 1] + " - " + moeda(maiorMes));
+        System.out.println("Categoria com maior gasto: " + CAT_DESPESA[catMaior - 1]
+            + " - " + moeda(maiorCat));
+        System.out.printf("Participacao da categoria: %.1f%%%n", totalD == 0 ? 0 : maiorCat / totalD * 100);
+        System.out.println("Media mensal de despesas: " + moeda(mesesComDespesa == 0 ? 0 : totalD / mesesComDespesa));
+        if (totalR > 0) System.out.printf("Receita anual comprometida: %.1f%%%n", totalD / totalR * 100);
+        else System.out.println("Percentual comprometido: nao calculado (sem receitas).");
+    }
+        // RF14
+    static void exportarAnual() {
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter(ARQ_RESUMO))) {
+            bw.write("RELATORIO FINANCEIRO ANUAL - MINHAS FINANCAS"); bw.newLine();
+            bw.write("Mes;Receitas;Despesas;Saldo"); bw.newLine();
+            double tr = 0, td = 0;
+            for (int m = 1; m <= 12; m++) {
+                double r = receitasPorMes[m - 1], d = totalDespesasMes(m);
+                bw.write(MESES[m - 1] + ";" + r + ";" + d + ";" + (r - d)); bw.newLine();
+                tr += r; td += d;
+            }
+            bw.write("TOTAL;" + tr + ";" + td + ";" + (tr - td)); bw.newLine();
+            bw.newLine(); bw.write("DESPESAS POR CATEGORIA E MES"); bw.newLine();
+            bw.write("Categoria");
+            for (int m = 0; m < 12; m++) bw.write(";" + MESES[m]);
+            bw.write(";Total"); bw.newLine();
+            for (int c = 0; c < 7; c++) {
+                double total = 0; bw.write(CAT_DESPESA[c]);
+                for (int m = 0; m < 12; m++) {
+                    double v = despesasCategoriaMes[c][m]; bw.write(";" + v); total += v;
+                }
+                bw.write(";" + total); bw.newLine();
+            }
+            bw.newLine(); bw.write("INDICADORES FINANCEIROS"); bw.newLine();
+            double maiorDespesaMes = -1, maiorDespesaCategoria = -1;
+            int mesMaiorDespesa = 1, categoriaMaiorDespesa = 1, mesesComDespesa = 0;
+            for (int m = 1; m <= 12; m++) {
+                double d = totalDespesasMes(m);
+                if (d > maiorDespesaMes) { maiorDespesaMes = d; mesMaiorDespesa = m; }
+                if (d > 0) mesesComDespesa++;
+            }
+            for (int c = 1; c <= 7; c++) {
+                double d = totalDespesasCategoria(c);
+                if (d > maiorDespesaCategoria) { maiorDespesaCategoria = d; categoriaMaiorDespesa = c; }
+            }
+            bw.write("Mes com maior despesa: " + MESES[mesMaiorDespesa - 1] + " - " + maiorDespesaMes); bw.newLine();
+            bw.write("Categoria com maior gasto: " + CAT_DESPESA[categoriaMaiorDespesa - 1] + " - " + maiorDespesaCategoria); bw.newLine();
+            bw.write("Participacao da categoria (%): " + (td == 0 ? 0 : maiorDespesaCategoria / td * 100)); bw.newLine();
+            bw.write("Media mensal de despesas: " + (mesesComDespesa == 0 ? 0 : td / mesesComDespesa)); bw.newLine();
+            bw.write("Receita anual comprometida (%): " + (tr == 0 ? "Nao calculado - sem receitas" : "" + (td / tr * 100))); bw.newLine();
+            System.out.println("Relatorio anual exportado para " + ARQ_RESUMO + ".");
+        } catch (IOException e) {
+            System.out.println("Erro ao exportar relatorio: " + e.getMessage());
+        }
+    }
+
+    static void exibirOrcamentos() {
+        System.out.println("ORCAMENTOS VIGENTES");
+        for (int c = 0; c < 7; c++)
+            System.out.println(CAT_DESPESA[c] + ": " + (orcamentos[c] == 0 ? "SEM LIMITE" : moeda(orcamentos[c])));
+    }
+
+    static void exibirLinha(int i) {
+        System.out.printf("%-5d %02d/%02d %-8s %-20s %-28s %12s%n",
+            codigos[i], dias[i], meses[i], tipos[i] == 1 ? "Receita" : "Despesa",
+            nomeCategoria(tipos[i], categorias[i]), descricoes[i], moeda(valores[i]));
+    }
+    static void exibirFicha(int i) {
+        System.out.println("Codigo: " + codigos[i]);
+        System.out.println("Descricao: " + descricoes[i]);
+        System.out.println("Tipo: " + (tipos[i] == 1 ? "Receita" : "Despesa"));
+        System.out.println("Categoria: " + nomeCategoria(tipos[i], categorias[i]));
+        System.out.println("Valor: " + moeda(valores[i]));
+        System.out.printf("Data: %02d/%02d%n", dias[i], meses[i]);
+        System.out.println("Situacao: " + (ativos[i] ? "ATIVO" : "CANCELADO"));
+    }
+
+    static String moeda(double valor) {
+        return String.format("R$ %.2f", valor);
+    }
+
+    // RF15 - carga dos arquivos e reconstrução dos totalizadores
+    static void carregarDados() {
+        System.out.println("=== CARREGANDO DADOS ===");
+        carregarOrcamentos();
+        carregarLancamentos();
+        recalcularTotais();
+    }
+
+    static void carregarOrcamentos() {
+        int carregados = 0, linhaNum = 1;
+        try (BufferedReader br = new BufferedReader(new FileReader(ARQ_ORCAMENTOS))) {
+            br.readLine();
+            String linha;
+            while ((linha = br.readLine()) != null) {
+                linhaNum++;
+                if (linha.trim().isEmpty()) continue;
+                try {
+                    String[] p = linha.split(";", -1);
+                    if (p.length != 2) throw new IllegalArgumentException("quantidade de campos");
+                    int cat = Integer.parseInt(p[0]);
+                    double limite = Double.parseDouble(p[1]);
+                    if (cat < 1 || cat > 7 || limite < 0) throw new IllegalArgumentException("categoria/limite invalido");
+                    orcamentos[cat - 1] = limite; carregados++;
+                } catch (RuntimeException e) {
+                    System.out.println(ARQ_ORCAMENTOS + ": linha " + linhaNum + " ignorada - " + e.getMessage());
+                }
+            }
+            System.out.println(ARQ_ORCAMENTOS + ": " + carregados + " registro(s) carregado(s).");
+        } catch (FileNotFoundException e) {
+            System.out.println("Arquivo " + ARQ_ORCAMENTOS + " nao encontrado. Todas as categorias sem limite.");
+        } catch (IOException e) {
+            System.out.println("Erro ao ler " + ARQ_ORCAMENTOS + ": " + e.getMessage());
+        }
+    }
+        static void carregarLancamentos() {
+        int carregados = 0, ignorados = 0, linhaNum = 1, maiorCodigo = 0;
+        try (BufferedReader br = new BufferedReader(new FileReader(ARQ_LANCAMENTOS))) {
+            br.readLine();
+            String linha;
+            while ((linha = br.readLine()) != null) {
+                linhaNum++;
+                if (linha.trim().isEmpty()) continue;
+                try {
+                    String[] p = linha.split(";", -1);
+                    if (p.length != 8) throw new IllegalArgumentException("quantidade de campos");
+                    int cod = Integer.parseInt(p[0]), tipo = Integer.parseInt(p[1]);
+                    int cat = Integer.parseInt(p[2]);
+                    String desc = p[3].trim();
+                    double val = Double.parseDouble(p[4]);
+                    int mes = Integer.parseInt(p[5]), dia = Integer.parseInt(p[6]);
+                    if (cod <= 0 || buscarIndiceLancamento(cod) != -1) throw new IllegalArgumentException("codigo invalido/duplicado");
+                    if (tipo != 1 && tipo != 2) throw new IllegalArgumentException("tipo invalido");
+                    if (cat < 1 || cat > (tipo == 1 ? 3 : 7)) throw new IllegalArgumentException("categoria invalida");
+                    if (desc.isEmpty() || desc.contains(";")) throw new IllegalArgumentException("descricao invalida");
+                    if (val <= 0 || val > 1000000) throw new IllegalArgumentException("valor invalido");
+                    if (mes < 1 || mes > 12 || dia < 1 || dia > DIAS_POR_MES[mes - 1])
+                        throw new IllegalArgumentException("data invalida");
+                    if (!p[7].equals("true") && !p[7].equals("false")) throw new IllegalArgumentException("situacao invalida");
+                    if (qtdLancamentos >= MAX_LANCAMENTOS) {
+                        System.out.println("Capacidade atingida; demais linhas nao foram carregadas.");
+                        break;
+                    }
+                    int i = qtdLancamentos++;
+                    codigos[i] = cod; tipos[i] = tipo; categorias[i] = cat; descricoes[i] = desc;
+                    valores[i] = val; meses[i] = mes; dias[i] = dia; ativos[i] = Boolean.parseBoolean(p[7]);
+                    if (cod > maiorCodigo) maiorCodigo = cod;
+                    carregados++;
+                } catch (RuntimeException e) {
+                    ignorados++;
+                    System.out.println(ARQ_LANCAMENTOS + ": linha " + linhaNum + " ignorada - " + e.getMessage());
+                }
+            }
+            System.out.println(ARQ_LANCAMENTOS + ": " + carregados + " registro(s) carregado(s), "
+                + ignorados + " linha(s) ignorada(s).");
+        } catch (FileNotFoundException e) {
+            System.out.println("Arquivo " + ARQ_LANCAMENTOS + " nao encontrado. Nenhum lancamento registrado.");
+        } catch (IOException e) {
+            System.out.println("Erro ao ler " + ARQ_LANCAMENTOS + ": " + e.getMessage());
+        }
+        proximoCodigo = maiorCodigo + 1;
+    }
+    static void recalcularTotais() {
+        for (int m = 0; m < 12; m++) receitasPorMes[m] = 0;
+        for (int c = 0; c < 7; c++)
+            for (int m = 0; m < 12; m++) despesasCategoriaMes[c][m] = 0;
+        for (int i = 0; i < qtdLancamentos; i++)
+            if (ativos[i]) atualizarTotalizadores(i, valores[i]);
+        System.out.println("Totalizadores reconstruidos. Proximo codigo: " + proximoCodigo);
+    }
+
+    // RF16 - gravacao imediata e ao encerrar
+    static boolean salvarLancamentos() {
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter(ARQ_LANCAMENTOS))) {
+            bw.write("CODIGO;TIPO;CATEGORIA;DESCRICAO;VALOR;MES;DIA;ATIVO"); bw.newLine();
+            for (int i = 0; i < qtdLancamentos; i++) {
+                bw.write(codigos[i] + ";" + tipos[i] + ";" + categorias[i] + ";"
+                    + descricoes[i] + ";" + valores[i] + ";" + meses[i] + ";"
+                    + dias[i] + ";" + ativos[i]);
+                bw.newLine();
+            }
+            return true;
+        } catch (IOException e) {
+            System.out.println("ATENCAO: nao foi possivel gravar " + ARQ_LANCAMENTOS + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    static boolean salvarOrcamentos() {
+        try (BufferedWriter bw = new BufferedWriter(new FileWriter(ARQ_ORCAMENTOS))) {
+            bw.write("CATEGORIA;LIMITE"); bw.newLine();
+            for (int c = 0; c < 7; c++) {
+                bw.write((c + 1) + ";" + orcamentos[c]); bw.newLine();
+            }
+            return true;
+        } catch (IOException e) {
+            System.out.println("ATENCAO: nao foi possivel gravar " + ARQ_ORCAMENTOS + ": " + e.getMessage());
+            return false;
+        }
+    }
+
+    static void salvarDados() {
+        salvarLancamentos();
+        salvarOrcamentos();
+    }
+}
